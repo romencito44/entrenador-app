@@ -4,11 +4,11 @@
    · Todo lo demás (Firestore, Google Auth…) no se toca: Firestore tiene su propia
      caché offline y sus conexiones no deben acabar en esta caché.
    Sube CACHE cuando cambies la lista de archivos o la versión del SDK. */
-const CACHE = 'entrenador-v6';
+const CACHE = 'entrenador-v7';
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const APP = ['./', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/config.js', './js/util.js', './js/datos.js', './js/biblioteca.js',
-  './js/programa.js', './js/progresion.js', './js/andrea.js',
+  './js/programa.js', './js/progresion.js', './js/andrea.js', './js/base.js',
   './js/vistas/comunes.js', './js/vistas/cliente.js', './js/vistas/entrenador.js', './js/vistas/editor.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 const FIREBASE = ['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js'].map(f => SDK + f);

@@ -6,6 +6,7 @@ import { GRUPOS } from '../biblioteca.js';
 import { avance, siguienteHueco, etiquetaSemana, renovarIds, nuevoPrograma } from '../programa.js';
 import { ajusteVolumen } from '../progresion.js';
 import { programaAndrea, ALTA_ANDREA, VERSION_ANDREA } from '../andrea.js';
+import { programaTorsoPierna3 } from '../base.js';
 import { nombreSesion, fechaSesion, htmlDetalleSesion, montarProgreso, htmlAlta, leerAlta, ALTA_VACIA } from './comunes.js';
 import { editorPrograma } from './editor.js';
 import { importarAntiguo, descargarJSON } from './cliente.js';
@@ -191,9 +192,16 @@ async function pestPrograma(cont, c) {
   if (!c.programa) {
     const ps = await datos.plantillas.listar();
     cont.innerHTML = `<div class="card"><h3 class="mb">Asignar programa</h3>
+      <button class="btn full mb" id="btnProgTP3">Torso / Pierna / Torso (3 días)</button>
       <button class="btn full mb" id="btnProgAndrea">Programa de Andrea (mesociclos 1 y 2)</button>
       ${ps.map(p => `<button class="btn ghost full mb" data-pl="${esc(p.id)}">${esc(p.nombre)}</button>`).join('')}
       <button class="btn ghost full" id="btnVacio">Empezar uno desde cero</button></div>`;
+    $('#btnProgTP3', cont).onclick = async () => {
+      c.programa = programaTorsoPierna3();
+      await datos.clientes.guardar(c);
+      toast('Programa cargado');
+      render();
+    };
     // El programa de Andrea sin pasar por plantilla: sirve para una Andrea creada a mano,
     // que ya tiene su enlace enviado.
     $('#btnProgAndrea', cont).onclick = async () => {

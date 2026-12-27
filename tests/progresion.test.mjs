@@ -168,3 +168,11 @@ test('programa de Andrea: mesociclo 1 (5+1) y mesociclo 2 (4+1)', () => {
   assert.equal(h.meso.id, m2.id);
   assert.equal(h.semana, 1);
 });
+
+test('torso/pierna 3 días: 2 torsos y 1 pierna, sin ejercicios repetidos', async () => {
+  const { programaTorsoPierna3 } = await import('../js/base.js');
+  const m = programaTorsoPierna3().mesociclos[0];
+  assert.deepEqual(m.dias.map(d => /Torso/.test(d.nombre)), [true, false, true]);
+  const ids = m.dias.flatMap(d => d.ejercicios.map(e => e.ejercicio));
+  assert.equal(new Set(ids).size, ids.length);
+});

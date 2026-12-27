@@ -42,6 +42,7 @@ Tests de la lógica de progresión y del importador: `node --test tests/progresi
 | `js/progresion.js` | Carga sugerida, récords, ajuste de volumen |
 | `js/biblioteca.js` | Ejercicios: la clave une el historial entre bloques |
 | `js/andrea.js` | Mesociclo 3 de Andrea e importador del plan antiguo |
+| `js/base.js` | Programas base asignables a cualquier cliente (torso/pierna 3 días) |
 | `js/vistas/` | Pantallas del cliente, del entrenador y el editor de programas |
 | `sw.js` | Offline: archivos de la app y SDK de Firebase |
 | `firestore.rules` | Quién puede leer y escribir qué |
