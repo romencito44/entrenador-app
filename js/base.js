@@ -12,6 +12,12 @@ function ej(ejercicio, series, reps, rir, descanso, extra = {}) {
   };
 }
 
+/* Un top set y dos back off del mismo ejercicio. */
+const topBackoff = (ejercicio, repsTop, repsBack, descanso, notas) => [
+  ej(ejercicio, 1, repsTop, 1, descanso, { rol: 'top', notas }),
+  ej(ejercicio, 2, repsBack, 2, descanso - 30, { rol: 'backoff', notas: 'Baja en torno a un 10 % el peso del top set.' }),
+];
+
 const RAMPA = { extra: { desde: 3, mas: 1 } };
 
 /* Torso / Pierna / Torso. Ningún ejercicio se repite entre los dos torsos: la
@@ -25,12 +31,12 @@ export function programaTorsoPierna3() {
     mesociclos: [{
       id: uid(),
       nombre: 'Mesociclo 1 · Base',
-      foco: 'Semana 1 de tanteo: busca pesos que dejen las reps en reserva que marca. Primero sube reps y, al llegar al tope del rango en todas las series, sube peso. Desde el microciclo 3, una serie más en press inclinado, hack y femoral.',
+      foco: 'Semana 1 de tanteo: busca pesos que dejen las reps en reserva que marca. Press banca, sentadilla hack y remo T van con un top set a RIR 1 y dos back off a RIR 2. Desde el microciclo 3, una serie más en press inclinado, prensa y femoral.',
       semanas: 5,
       descarga: true,
       dias: [
         { id: uid(), nombre: 'Día 1 · Torso A', enfoque: 'Pecho · espalda · hombro · brazo', ejercicios: [
-          ej('press-banca', 3, [6, 8], 2, 150, { notas: 'Haz 2-3 series de aproximación antes de la primera.' }),
+          ...topBackoff('press-banca', [5, 6], [6, 9], 180, 'Haz 3 series de aproximación antes del top set.'),
           ej('jalon-neutro', 3, [8, 10], 2, 120),
           ej('press-militar-mancuernas', 3, [8, 10], 2, 120),
           ej('remo-gironda', 3, [10, 12], 2, 90),
@@ -39,16 +45,16 @@ export function programaTorsoPierna3() {
           ej('extension-triceps-cuerda', 2, [10, 12], 1, 60),
         ] },
         { id: uid(), nombre: 'Día 2 · Pierna', enfoque: 'Cuádriceps · femoral · glúteo · gemelo · core', ejercicios: [
-          ej('sentadilla-hack', 3, [6, 10], 2, 180, { notas: 'Haz 2-3 series de aproximación antes de la primera.', ...RAMPA }),
+          ...topBackoff('sentadilla-hack', [5, 6], [6, 9], 210, 'Haz 3 series de aproximación antes del top set.'),
           ej('peso-muerto-rumano', 3, [8, 10], 2, 150, { notas: 'Baja hasta donde mantengas la espalda neutra.' }),
-          ej('prensa-piernas', 2, [10, 12], 2, 120),
+          ej('prensa-piernas', 2, [10, 12], 2, 120, RAMPA),
           ej('femoral-sentado', 3, [10, 12], 1, 90, RAMPA),
           ej('extension-cuadriceps', 3, [12, 15], 1, 75),
           ej('elevacion-talon-pie', 3, [10, 15], 1, 60),
           ej('abdominales-crunch-polea', 2, [12, 15], 1, 60),
         ] },
         { id: uid(), nombre: 'Día 3 · Torso B', enfoque: 'Espalda · pecho · hombro · brazo', ejercicios: [
-          ej('remo-pecho-apoyado', 3, [8, 10], 2, 120, { notas: 'Haz 1-2 series de aproximación antes de la primera.' }),
+          ...topBackoff('remo-t', [6, 8], [8, 10], 150, 'Haz 2 series de aproximación. Si necesitas balancear el tronco, el peso va largo.'),
           ej('press-banca-inclinado', 3, [8, 10], 2, 120, RAMPA),
           ej('jalon-pecho-polea', 3, [10, 12], 2, 90),
           ej('aperturas-polea', 2, [12, 15], 1, 60),

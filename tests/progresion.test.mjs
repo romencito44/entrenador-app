@@ -173,6 +173,9 @@ test('torso/pierna 3 días: 2 torsos y 1 pierna, sin ejercicios repetidos', asyn
   const { programaTorsoPierna3 } = await import('../js/base.js');
   const m = programaTorsoPierna3().mesociclos[0];
   assert.deepEqual(m.dias.map(d => /Torso/.test(d.nombre)), [true, false, true]);
-  const ids = m.dias.flatMap(d => d.ejercicios.map(e => e.ejercicio));
+  const ids = m.dias.flatMap(d => [...new Set(d.ejercicios.map(e => e.ejercicio))]);
   assert.equal(new Set(ids).size, ids.length);
+  const series = rol => m.dias.map(d => d.ejercicios.filter(e => e.rol === rol).map(e => [e.ejercicio, e.series]));
+  assert.deepEqual(series('top'), [[['press-banca', 1]], [['sentadilla-hack', 1]], [['remo-t', 1]]]);
+  assert.deepEqual(series('backoff'), [[['press-banca', 2]], [['sentadilla-hack', 2]], [['remo-t', 2]]]);
 });
