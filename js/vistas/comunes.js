@@ -14,7 +14,7 @@ export const METRICAS = {
 
 export function textoPres(p) {
   const reps = p.reps ? (p.reps[0] === p.reps[1] ? p.reps[0] : `${p.reps[0]}-${p.reps[1]}`) : '';
-  const partes = [`${p.series} × ${reps}`, `RIR ${p.rir}`];
+  const partes = [`${p.series} × ${reps}`, `RIR ${p.rirs?.length ? p.rirs.join('-') : p.rir}`];
   if (p.descanso) partes.push(fmtDescanso(p.descanso));
   return partes.join(' · ');
 }

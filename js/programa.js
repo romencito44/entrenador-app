@@ -6,8 +6,10 @@
      · semanas: microciclos normales; si descarga es true se añade una semana más.
    dia = { id, nombre, enfoque, ejercicios: [prescripcion] }
    prescripcion = { id, ejercicio, nombre, grupo, rol, unidad, series, reps: [min, max],
-                    rir, descanso, incremento, notas, extra?: { desde, mas } }
-     · extra: a partir de la semana `desde` se suman `mas` series (rampa de volumen). */
+                    rir, descanso, incremento, notas, extra?: { desde, mas }, rirs?: [n] }
+     · extra: a partir de la semana `desde` se suman `mas` series (rampa de volumen).
+     · rirs: RIR de cada semana (si hay más semanas que valores, se repite el último).
+       Sin él, todas las semanas llevan `rir`. */
 
 import { uid } from './util.js';
 
@@ -25,8 +27,16 @@ export function etiquetaSemana(meso, semana) {
   return esDescarga(meso, semana) ? 'Descarga' : `MC${semana}`;
 }
 
+/* RIR escrito en el editor: "2" es fijo; "3, 3, 2, 2, 1", uno por semana. */
+export function leerRir(texto) {
+  const ns = (String(texto).match(/\d+/g) || []).map(n => Math.min(5, Number(n)));
+  return ns.length > 1 ? { rir: ns[0], rirs: ns } : { rir: ns[0] ?? 0 };
+}
+
 /* Prescripción efectiva de un ejercicio en una semana concreta. */
-export function prescripcionSemana(p, meso, semana) {
+export function prescripcionSemana(pres, meso, semana) {
+  const { rirs, ...p } = pres;
+  if (rirs?.length) p.rir = rirs[Math.min(semana, rirs.length) - 1];
   let series = p.series || 1;
   if (p.extra && p.extra.desde && semana >= p.extra.desde && !esDescarga(meso, semana)) series += p.extra.mas || 0;
   if (esDescarga(meso, semana)) {

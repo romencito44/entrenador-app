@@ -3,7 +3,7 @@
 
 import { $$, esc, uid, slug, num, clonar, confirmar } from '../util.js';
 import { BIBLIOTECA, GRUPOS, ROLES, UNIDADES, buscarPorNombre } from '../biblioteca.js';
-import { nuevaPrescripcion, nuevoMesociclo, totalSemanas } from '../programa.js';
+import { leerRir, nuevaPrescripcion, nuevoMesociclo, totalSemanas } from '../programa.js';
 import { textoPres, badgeRol } from './comunes.js';
 
 const abiertos = new Set();   // prescripciones desplegadas (sobrevive a los repintados)
@@ -70,7 +70,7 @@ export function editorPrograma(cont, prog, alCambiar) {
         <div><label class="lbl">Series</label><input type="number" min="1" ${k} data-f="series" value="${e.series}"></div>
         <div><label class="lbl">Reps mín.</label><input type="number" min="1" ${k} data-f="repsMin" value="${e.reps[0]}"></div>
         <div><label class="lbl">Reps máx.</label><input type="number" min="1" ${k} data-f="repsMax" value="${e.reps[1]}"></div>
-        <div><label class="lbl">RIR</label><input type="number" min="0" max="5" ${k} data-f="rir" value="${e.rir}"></div>
+        <div class="c2"><label class="lbl">RIR (uno, o uno por semana)</label><input ${k} data-f="rir" value="${e.rirs?.length ? e.rirs.join(', ') : e.rir}" placeholder="2 o 3, 3, 2, 2, 1"></div>
         <div><label class="lbl">Descanso (s)</label><input type="number" min="0" step="15" ${k} data-f="descanso" value="${e.descanso}"></div>
         <div><label class="lbl">Salto (kg)</label><input inputmode="decimal" ${k} data-f="incremento" value="${String(e.incremento ?? '').replace('.', ',')}"></div>
         <div><label class="lbl">+1 serie desde MC</label><input type="number" min="0" ${k} data-f="extraDesde" value="${e.extra?.desde || ''}" placeholder="—"></div>
@@ -102,7 +102,8 @@ export function editorPrograma(cont, prog, alCambiar) {
       else if (f === 'extraDesde' || f === 'extraMas') {
         const ex = { desde: e.extra?.desde || 0, mas: e.extra?.mas || 1, [f === 'extraDesde' ? 'desde' : 'mas']: num(v) || 0 };
         if (ex.desde && ex.mas) e.extra = ex; else delete e.extra;
-      } else if (['series', 'rir', 'descanso', 'incremento'].includes(f)) e[f] = Math.max(0, num(v) ?? 0);
+      } else if (f === 'rir') { delete e.rirs; Object.assign(e, leerRir(v)); }
+      else if (['series', 'descanso', 'incremento'].includes(f)) e[f] = Math.max(0, num(v) ?? 0);
       else e[f] = v;
       return true;
     }

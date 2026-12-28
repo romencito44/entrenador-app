@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sugerir, ajusteVolumen, mejorMarca, e1rm } from '../js/progresion.js';
-import { prescripcionSemana, siguienteHueco, totalSemanas } from '../js/programa.js';
+import { leerRir, prescripcionSemana, siguienteHueco, totalSemanas } from '../js/programa.js';
 
 const ses = (ejercicio, rol, series, ts = 1) =>
   ({ ts, estado: 'hecha', ejercicios: [{ ejercicio, rol, unidad: 'kg', series: series.map(([kg, reps, tipo = 'N']) => ({ kg, reps, tipo })) }] });
@@ -178,4 +178,12 @@ test('torso/pierna 3 días: 2 torsos y 1 pierna, sin ejercicios repetidos', asyn
   const series = rol => m.dias.map(d => d.ejercicios.filter(e => e.rol === rol).map(e => [e.ejercicio, e.series]));
   assert.deepEqual(series('top'), [[['press-banca', 1]], [['sentadilla-hack', 1]], [['remo-t', 1]]]);
   assert.deepEqual(series('backoff'), [[['press-banca', 2]], [['sentadilla-hack', 2]], [['remo-t', 2]]]);
+});
+
+test('RIR por semana: baja según la lista, repite el último y la descarga manda', () => {
+  const meso = { semanas: 6, descarga: true };
+  const p = { ...acc, ...leerRir('3, 3, 2, 2, 1') };
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(s => prescripcionSemana(p, meso, s).rir), [3, 3, 2, 2, 1, 1, 4]);
+  assert.deepEqual(leerRir('2'), { rir: 2 });
+  assert.deepEqual(leerRir(''), { rir: 0 });
 });
