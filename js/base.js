@@ -40,7 +40,7 @@ export function programaTorsoPierna3() {
       descarga: true,
       dias: [
         { id: uid(), nombre: 'Día 1 · Torso A', enfoque: 'Pecho · espalda · hombro · brazo', ejercicios: [
-          ...topBackoff('press-banca', [5, 6], [6, 9], [2, 2, 1, 1, 1], 180, 'Haz 3 series de aproximación antes del top set.'),
+          ...topBackoff('press-banca-multipower', [5, 6], [6, 9], [2, 2, 1, 1, 1], 180, 'Haz 3 series de aproximación antes del top set. Coloca los topes de seguridad y apunta siempre el peso igual: con barra o solo los discos.'),
           ej('jalon-neutro', 3, [8, 10], BASICO, 120),
           ej('press-militar-mancuernas', 3, [8, 10], BASICO, 120),
           ej('remo-gironda', 3, [10, 12], BASICO, 90),
@@ -59,7 +59,7 @@ export function programaTorsoPierna3() {
         ] },
         { id: uid(), nombre: 'Día 3 · Torso B', enfoque: 'Espalda · pecho · hombro · brazo', ejercicios: [
           ...topBackoff('remo-t', [6, 8], [8, 10], [2, 2, 1, 1, 1], 150, 'Haz 2 series de aproximación. Si necesitas balancear el tronco, el peso va largo.'),
-          ej('press-banca-inclinado', 3, [8, 10], BASICO, 120, RAMPA),
+          ej('press-inclinado-multipower', 3, [8, 10], BASICO, 120, RAMPA),
           ej('jalon-pecho-polea', 3, [10, 12], BASICO, 90),
           ej('aperturas-polea', 3, [12, 15], AISLADO, 60),
           ej('elevaciones-laterales', 3, [12, 15], AISLADO, 60),

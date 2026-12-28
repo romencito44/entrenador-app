@@ -37,6 +37,8 @@ const LISTA = [
   ['elevacion-talon-pie', 'Elevación de talón de pie', 'gemelo', 'kg', 2.5],
   ['press-banca-inclinado', 'Press banca inclinado con mancuernas', 'pecho', 'kg', 1],
   ['press-banca', 'Press banca con barra', 'pecho', 'kg', 2.5],
+  ['press-banca-multipower', 'Press banca en multipower', 'pecho', 'kg', 2.5],
+  ['press-inclinado-multipower', 'Press banca inclinado en multipower', 'pecho', 'kg', 2.5],
   ['aperturas-polea', 'Aperturas en polea', 'pecho', 'kg', 2.5],
   ['press-militar-mancuernas', 'Press militar con mancuernas', 'hombro', 'kg', 1],
   ['elevaciones-laterales-polea', 'Elevaciones laterales en polea', 'hombro', 'kg', 1.25],
