@@ -20,6 +20,8 @@ Tests de la lógica de progresión y del importador: `node --test tests/progresi
 
 1. **Firestore Database** → Crear base de datos → ubicación `eur3` → modo producción.
 2. **Firestore → Reglas**: pega el contenido de `firestore.rules` y pulsa Publicar.
+   Repítelo cada vez que cambie ese archivo: las notas privadas del entrenador
+   (`clientes/{id}/privado`) no se guardan hasta que estén publicadas sus reglas.
 3. **Authentication → Método de inicio de sesión**: activa **Google** y **Anónimo**.
 4. **Authentication → Configuración → Dominios autorizados**: añade el dominio donde se
    publique la app (por ejemplo `romencito44.github.io`). `localhost` ya viene.

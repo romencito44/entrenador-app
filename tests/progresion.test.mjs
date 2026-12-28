@@ -239,3 +239,19 @@ test('RIR: descarga más ligera tras ir al fallo y vuelta al peso normal', () =>
 test('RIR: con dolor articular no sube', () => {
   assert.equal(sugerir(banca, [conRir('press-banca', 'top', [['80', '6', '4']])], { dolor: true }).tipo, 'mantener');
 });
+
+test('peso sin reps no cuenta como 0 reps', () => {
+  const s = top1('', '');
+  assert.deepEqual([s.tipo, s.series[0]], ['mantener', { kg: 80, reps: 5 }]);
+  assert.equal(top1('', '2').tipo, 'mantener');
+  // Si otra serie sí tiene reps, manda esa.
+  const r = sugerir(remo, [conRir('remo-t', 'normal', [['50', '', ''], ['50', '8', '2']])]);
+  assert.equal(r.tipo, 'reps');
+});
+
+test('una sesión saltada deja paso a la siguiente', () => {
+  const prog = { mesociclos: [{ id: 'm', semanas: 1, dias: [{ id: 'a', ejercicios: [] }, { id: 'b', ejercicios: [] }] }] };
+  const s = estado => [{ estado, mesoId: 'm', semana: 1, diaId: 'a' }];
+  assert.equal(siguienteHueco(prog, s('saltada')).dia.id, 'b');
+  assert.equal(siguienteHueco(prog, s('en-curso')).dia.id, 'a');
+});

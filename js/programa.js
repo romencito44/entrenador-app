@@ -59,9 +59,9 @@ export function huecos(programa) {
 
 const claveHueco = (mesoId, semana, diaId) => `${mesoId}|${semana}|${diaId}`;
 
-/* La primera sesión del programa que aún no está hecha. */
+/* La primera sesión del programa que no está ni hecha ni saltada. */
 export function siguienteHueco(programa, sesiones) {
-  const hechas = new Set(sesiones.filter(s => s.estado === 'hecha')
+  const hechas = new Set(sesiones.filter(s => s.estado === 'hecha' || s.estado === 'saltada')
     .map(s => claveHueco(s.mesoId, s.semana, s.diaId)));
   return huecos(programa).find(h => !hechas.has(claveHueco(h.meso.id, h.semana, h.dia.id))) || null;
 }

@@ -20,7 +20,7 @@ function resumen(c, ss) {
   const lunes = lunesDe(hoy());
   const semana = reales.filter(s => s.fecha >= lunes).length;
   const sig = c.programa ? siguienteHueco(c.programa, ss) : null;
-  const objetivoSemana = sig?.meso.dias.length || c.alta?.dias || 0;
+  const objetivoSemana = sig?.meso.dias.length || Number(c.alta?.dias) || 0;
   const alertas = [];
   if (ultima && Object.values(ultima.feedback?.grupos || {}).some(g => g.dolor)) alertas.push('Molestia articular en la última sesión');
   const dias = ultima ? haceDias(ultima.fecha) : null;
@@ -38,6 +38,8 @@ async function vClientes(app, _, vigente) {
   const cs = await datos.clientes.listar();
   const todas = await Promise.all(cs.map(c => datos.sesiones.listar(c.id)));
   if (!vigente()) return;
+  // Sin red o con las reglas antiguas se queda como estaba y se reintenta otro día.
+  cs.forEach(c => sacarNotas(c).catch(e => console.error('notas', e)));
   const filas = cs.map((c, i) => ({ c, r: resumen(c, todas[i]) }))
     .sort((a, b) => b.r.alertas.length - a.r.alertas.length || a.c.nombre.localeCompare(b.c.nombre));
   const andrea = cs.find(c => c.semilla === 'andrea');
@@ -77,7 +79,7 @@ async function actualizarAndrea(c) {
   c.programa = programaAndrea();
   c.semillaVersion = VERSION_ANDREA;
   c.alta = { ...clonar(ALTA_ANDREA), ...(c.alta?.completada ? c.alta : {}), notas: ALTA_ANDREA.notas };
-  await datos.clientes.guardar(c);
+  await datos.clientes.actualizar(c.id, { programa: c.programa, semillaVersion: c.semillaVersion, alta: c.alta });
   await datos.plantillas.guardar({ ...renovarIds(c.programa), nombre: 'Hipertrofia tren inferior + espalda (4 días, 2 mesociclos)' });
   toast('Programa de Andrea actualizado');
   ir(`cliente/${c.id}/programa`);
@@ -91,7 +93,7 @@ function nuevoCliente() {
   $('#mOk').onclick = async () => {
     const nombre = $('#mNom').value.trim();
     if (!nombre) return toast('Pon un nombre');
-    const c = { id: uid(), nombre, codigo: nuevoCodigo(), alta: { ...ALTA_VACIA }, programa: null, notas: '', creado: hoy() };
+    const c = { id: uid(), nombre, codigo: nuevoCodigo(), alta: { ...ALTA_VACIA }, programa: null, creado: hoy() };
     await datos.clientes.guardar(c);
     cerrarModal(); ir(`cliente/${c.id}/programa`);
   };
@@ -100,12 +102,25 @@ function nuevoCliente() {
 async function crearAndrea() {
   const prog = programaAndrea();
   const c = { id: uid(), semilla: 'andrea', semillaVersion: VERSION_ANDREA, nombre: 'Andrea', codigo: nuevoCodigo(), alta: clonar(ALTA_ANDREA),
-    programa: prog, notas: 'Tras 10 semanas: subió mucho la cadena posterior; jalón, remo T y dominadas estancados. Top sets se hacían a 8-10 reps en vez de 5-6.', creado: hoy() };
+    programa: prog, creado: hoy() };
+  const notas = 'Tras 10 semanas: subió mucho la cadena posterior; jalón, remo T y dominadas estancados. Top sets se hacían a 8-10 reps en vez de 5-6.';
   await datos.clientes.guardar(c);
+  datos.notas.guardar(c.id, notas).catch(e => { console.error(e); toast(AVISO_REGLAS); });
   // La misma estructura queda como plantilla para reutilizarla con otras clientas.
   await datos.plantillas.guardar({ ...renovarIds(prog), nombre: 'Hipertrofia tren inferior + espalda (4 días, 2 mesociclos)' });
   toast('Andrea creada. Importa su historial desde su ficha.');
   ir(`cliente/${c.id}/resumen`);
+}
+
+/* ---------- notas privadas ---------- */
+const AVISO_REGLAS = 'Las notas no se han guardado: publica las reglas nuevas en Firebase.';
+
+/* Antes iban dentro de la ficha, que el cliente puede leer. Se pasan a su sitio y
+   solo cuando el servidor lo confirma se quitan de la ficha: así no se pierden. */
+async function sacarNotas(c) {
+  if (!c.notas) return;
+  if (await datos.notas.obtener(c.id) == null) await datos.notas.guardar(c.id, c.notas);
+  await datos.clientes.actualizar(c.id, { notas: '' });
 }
 
 /* ================= Ficha de cliente ================= */
@@ -181,44 +196,50 @@ function pestResumen(cont, c, ss, r) {
     <h3 class="mt mb">Sesiones</h3>
     <div class="lista-ses">${ss.map(s => `
       <a class="ses-fila" href="#/sesion/${esc(c.id)}/${esc(s.id)}" style="text-decoration:none;color:inherit">
-        <div class="grow"><b>${esc(nombreSesion(s))}</b><p class="sub">${s.estado === 'en-curso' ? 'En curso' : esc(fechaSesion(s))}${s.duracionMin ? ` · ${s.duracionMin} min` : ''}</p></div>
+        <div class="grow"><b>${esc(nombreSesion(s))}</b><p class="sub">${s.estado === 'en-curso' ? 'En curso' : s.estado === 'saltada' ? 'Saltada · ' + esc(fechaSesion(s)) : esc(fechaSesion(s))}${s.duracionMin ? ` · ${esc(s.duracionMin)} min` : ''}</p></div>
         ${Object.values(s.feedback?.grupos || {}).some(g => g.dolor) ? '<span class="badge danger">Dolor</span>' : ''}
         ${s.ejercicios.some(e => e.series.some(x => x.pr)) ? '<span class="badge gold">PR</span>' : ''}
         ${s.comentario ? '<span class="badge ok">Comentada</span>' : ''}
       </a>`).join('') || '<div class="vacio">Aún no hay sesiones.</div>'}</div>`;
 }
 
-async function pestPrograma(cont, c) {
-  if (!c.programa) {
+async function pestPrograma(cont, c, cambiando = false) {
+  if (!c.programa || cambiando) {
+    const actual = c.programa;
+    // El programa que ya tenía no se toca hasta que se elige otro.
+    const seguro = () => !actual || confirmar(`Se sustituye «${actual.nombre}». Las sesiones ya hechas se conservan.`, { ok: 'Sustituir', peligro: true });
     const ps = await datos.plantillas.listar();
     cont.innerHTML = `<div class="card"><h3 class="mb">Asignar programa</h3>
       <button class="btn full mb" id="btnProgTP3">Torso / Pierna / Torso (3 días)</button>
       <button class="btn full mb" id="btnProgAndrea">Programa de Andrea (mesociclos 1 y 2)</button>
       ${ps.map(p => `<button class="btn ghost full mb" data-pl="${esc(p.id)}">${esc(p.nombre)}</button>`).join('')}
-      <button class="btn ghost full" id="btnVacio">Empezar uno desde cero</button></div>`;
+      <button class="btn ghost full" id="btnVacio">Empezar uno desde cero</button>
+      ${actual ? '<button class="link mt" id="btnCancelar">Cancelar y dejar el que tiene</button>' : ''}</div>`;
+    $('#btnCancelar', cont)?.addEventListener('click', () => render());
     $('#btnProgTP3', cont).onclick = async () => {
+      if (!await seguro()) return;
       c.programa = programaTorsoPierna3();
-      await datos.clientes.guardar(c);
+      await datos.clientes.actualizar(c.id, { programa: c.programa });
       toast('Programa cargado');
       render();
     };
     // El programa de Andrea sin pasar por plantilla: sirve para una Andrea creada a mano,
     // que ya tiene su enlace enviado.
     $('#btnProgAndrea', cont).onclick = async () => {
+      if (!await seguro()) return;
       c.programa = programaAndrea();
-      c.semilla = 'andrea';
-      c.semillaVersion = VERSION_ANDREA;
-      if (!c.alta?.completada) c.alta = clonar(ALTA_ANDREA);
-      await datos.clientes.guardar(c);
+      await datos.clientes.actualizar(c.id, { programa: c.programa, semilla: 'andrea', semillaVersion: VERSION_ANDREA,
+        ...(c.alta?.completada ? {} : { alta: clonar(ALTA_ANDREA) }) });
       toast('Programa cargado');
       render();
     };
     $$('[data-pl]', cont).forEach(b => b.onclick = async () => {
+      if (!await seguro()) return;
       const p = ps.find(x => x.id === b.dataset.pl);
       c.programa = renovarIds(sinMeta(p));
-      await datos.clientes.guardar(c); render();
+      await datos.clientes.actualizar(c.id, { programa: c.programa }); render();
     });
-    $('#btnVacio', cont).onclick = async () => { c.programa = nuevoPrograma(`Programa de ${c.nombre}`); await datos.clientes.guardar(c); render(); };
+    $('#btnVacio', cont).onclick = async () => { if (!await seguro()) return; c.programa = nuevoPrograma(`Programa de ${c.nombre}`); await datos.clientes.actualizar(c.id, { programa: c.programa }); render(); };
     return;
   }
   cont.innerHTML = `<div class="fila mb">
@@ -228,24 +249,30 @@ async function pestPrograma(cont, c) {
     <div id="ed"></div>`;
   editorPrograma($('#ed', cont), c.programa, prog => {
     c.programa = prog;
-    guardarLuego('cliente/' + c.id, () => datos.clientes.guardar(c));
+    guardarLuego('cliente/' + c.id, () => datos.clientes.actualizar(c.id, { programa: c.programa }));
   });
   $('#btnComoPl', cont).onclick = async () => {
     await datos.plantillas.guardar({ ...renovarIds(c.programa) });
     toast('Guardada en Plantillas');
   };
   $('#btnCambiar', cont).onclick = async () => {
-    if (!await confirmar('El programa actual se sustituye. Las sesiones ya hechas se conservan.', { ok: 'Continuar' })) return;
-    c.programa = null; await datos.clientes.guardar(c); render();
+    await guardarYa();
+    pestPrograma(cont, c, true);
   };
 }
 
 const sinMeta = p => { const { entrenadorUid, ...resto } = p; return resto; };
 
-function pestFicha(cont, c) {
+async function pestFicha(cont, c) {
+  // null: aún no hay notas aparte. Si no se pueden leer, se enseñan las antiguas y no se da nada por guardado.
+  let notas = null, ilegibles = false;
+  try { notas = await datos.notas.obtener(c.id); } catch (e) { ilegibles = true; console.error('notas', e); }
+  if (!cont.isConnected) return;
+  const notasAntes = notas ?? c.notas ?? '';
   cont.innerHTML = `
     <div class="card"><h3 class="mb">Cuestionario de alta</h3>${htmlAlta(c.alta)}
-      <div class="field"><label class="lbl">Notas privadas del entrenador</label><textarea id="cNotas">${esc(c.notas || '')}</textarea></div>
+      <div class="field"><label class="lbl">Notas privadas del entrenador</label><textarea id="cNotas" ${ilegibles ? 'disabled' : ''}>${esc(notasAntes)}</textarea>
+        ${ilegibles ? '<p class="sub mt" style="color:var(--gold)">Ahora no se pueden editar: o no hay conexión, o faltan por publicar las reglas nuevas en Firebase.</p>' : ''}</div>
       <button class="btn full" id="btnGuardarFicha">Guardar</button></div>
     <div class="card"><h3>Historial anterior</h3>
       <p class="sub mb">Si venía de un plan en HTML (como el de Andrea), importa aquí el archivo que exporta ese plan. Reimportar no duplica.</p>
@@ -258,15 +285,27 @@ function pestFicha(cont, c) {
         <span class="grow"></span>
         <button class="btn peligro sm" id="btnBorrar">Borrar cliente</button>
       </div></div>`;
+  const altaAntes = leerAlta(cont);
   $('#btnGuardarFicha', cont).onclick = async () => {
-    c.alta = leerAlta(cont); c.notas = $('#cNotas', cont).value.trim();
-    await datos.clientes.guardar(c); toast('Guardado');
+    // Solo lo que se ha tocado aquí: el cliente puede haber rellenado el resto mientras tanto.
+    const ahora = leerAlta(cont), campos = {};
+    for (const k of Object.keys(ahora)) if (ahora[k] !== altaAntes[k]) campos['alta.' + k] = ahora[k];
+    if (Object.keys(campos).length) await datos.clientes.actualizar(c.id, { ...campos, 'alta.completada': true });
+    const texto = $('#cNotas', cont).value.trim();
+    if (texto !== notasAntes.trim()) {
+      if (!navigator.onLine) return toast('Sin conexión: las notas privadas necesitan red para guardarse.');
+      try { await datos.notas.guardar(c.id, texto); }
+      catch (e) { console.error(e); return toast(AVISO_REGLAS); }
+      if (c.notas) await datos.clientes.actualizar(c.id, { notas: '' });
+    }
+    toast('Guardado');
+    render();
   };
   $('#btnImp', cont).onclick = () => importarAntiguo(c.id, () => ir(`cliente/${c.id}/resumen`));
-  $('#btnRenombrar', cont).onclick = async () => { c.nombre = $('#cNom', cont).value.trim() || c.nombre; await datos.clientes.guardar(c); render(); };
+  $('#btnRenombrar', cont).onclick = async () => { c.nombre = $('#cNom', cont).value.trim() || c.nombre; await datos.clientes.actualizar(c.id, { nombre: c.nombre }); render(); };
   $('#btnCodigo', cont).onclick = async () => {
     if (!await confirmar('Se genera un enlace nuevo para dispositivos nuevos. Los móviles donde ya lo abrió siguen teniendo acceso.', { ok: 'Generar' })) return;
-    c.codigo = nuevoCodigo(); await datos.clientes.guardar(c); enlace(c);
+    c.codigo = nuevoCodigo(); await datos.clientes.actualizar(c.id, { codigo: c.codigo }); enlace(c);
   };
   $('#btnBorrar', cont).onclick = () => borrarCliente(c);
 }
@@ -301,15 +340,14 @@ async function vSesion(app, [cid, sid], vigente) {
   if (!c || !s) { app.innerHTML = `<div class="vacio">Sesión no encontrada.</div>`; return; }
   app.innerHTML = `<a href="#/cliente/${esc(cid)}/resumen" class="link volver">← ${esc(c.nombre)}</a>
     <h2 class="mt">${esc(nombreSesion(s))}</h2>
-    <p class="sub mb">${s.estado === 'en-curso' ? 'En curso ahora mismo' : esc(fechaSesion(s))}${s.duracionMin ? ` · ${s.duracionMin} min` : ''}</p>
+    <p class="sub mb">${s.estado === 'en-curso' ? 'En curso ahora mismo' : s.estado === 'saltada' ? 'Saltada. Si la borras, le vuelve a tocar.' : esc(fechaSesion(s))}${s.duracionMin ? ` · ${esc(s.duracionMin)} min` : ''}</p>
     ${s.importada ? '' : `<div class="card"><label class="lbl">Comentario para ${esc(c.nombre)}</label>
       <textarea id="txtCom" placeholder="Lo verá en su app">${esc(s.comentario || '')}</textarea>
       <button class="btn full mt" id="btnCom">Guardar comentario</button></div>`}
     ${htmlDetalleSesion(s)}
     <button class="btn ghost sm mt" id="btnBorrarSes" style="color:var(--danger)">Borrar sesión</button>`;
   $('#btnCom', app)?.addEventListener('click', async () => {
-    s.comentario = $('#txtCom', app).value.trim();
-    await datos.sesiones.guardar(cid, s); toast('Comentario guardado');
+    await datos.sesiones.comentar(cid, sid, $('#txtCom', app).value.trim()); toast('Comentario guardado');
   });
   $('#btnBorrarSes', app).onclick = async () => {
     if (!await confirmar('¿Borrar esta sesión?', { ok: 'Borrar', peligro: true })) return;
@@ -369,7 +407,8 @@ export function menuEntrenador() {
   $('#mExp').onclick = async () => {
     const [cs, ps] = await Promise.all([datos.clientes.listar(), datos.plantillas.listar()]);
     const sesiones = Object.fromEntries(await Promise.all(cs.map(async c => [c.id, await datos.sesiones.listar(c.id)])));
-    descargarJSON({ clientes: cs, plantillas: ps, sesiones, fecha: hoy() }, `entrenador-copia-${hoy()}.json`);
+    const notas = Object.fromEntries(await Promise.all(cs.map(async c => [c.id, await datos.notas.obtener(c.id).catch(() => null) ?? c.notas ?? ''])));
+    descargarJSON({ clientes: cs, plantillas: ps, sesiones, notas, fecha: hoy() }, `entrenador-copia-${hoy()}.json`);
     cerrarModal();
   };
   $('#mSalir')?.addEventListener('click', async () => { await datos.salir(); cerrarModal(); render(); });

@@ -6,7 +6,8 @@
 
    Colecciones en Firestore:
      plantillas/{id}                 { entrenadorUid, ...programa }
-     clientes/{id}                   { entrenadorUid, nombre, codigo, alta, programa, notas, creado }
+     clientes/{id}                   { entrenadorUid, nombre, codigo, alta, programa, creado }
+     clientes/{id}/privado/notas     { texto }           ← solo lo lee el entrenador
      clientes/{id}/accesos/{uid}     { codigo, ts }      ← el móvil del cliente
      clientes/{id}/sesiones/{id}     { ...sesion } */
 
@@ -25,6 +26,33 @@ export const alCambiar = f => { oyenteCambio = f; };
 function avisarCambio() {
   clearTimeout(avisoPendiente);
   avisoPendiente = setTimeout(() => oyenteCambio?.(), 300);
+}
+
+/* Escrituras: cuántas faltan por confirmar y cuáles ha rechazado el servidor.
+   app.js lo enseña en el chip de estado. Un guardado posterior de lo mismo borra el fallo. */
+export const escrituras = { pendientes: 0, fallos: new Set() };
+let oyenteEscritura = null;
+export const alEscribir = f => { oyenteEscritura = f; };
+function seguir(clave, promesa) {
+  escrituras.pendientes++;
+  oyenteEscritura?.();
+  return promesa.then(() => { escrituras.fallos.delete(clave); }, e => {
+    console.error(clave, e);
+    escrituras.fallos.add(clave);
+    escrituras.pendientes--;
+    oyenteEscritura?.(e);
+    throw e;
+  }).then(() => { escrituras.pendientes--; oyenteEscritura?.(); });
+}
+
+/* { 'alta.objetivo': 'x', nombre: 'y' } sobre un objeto, igual que updateDoc. */
+function aplicarCampos(o, campos) {
+  for (const [ruta, v] of Object.entries(campos)) {
+    const ps = ruta.split('.'), fin = ps.pop();
+    let d = o;
+    for (const p of ps) d = (d[p] ||= {});
+    d[fin] = v;
+  }
 }
 
 export async function iniciar() {
@@ -81,7 +109,10 @@ export async function salir() { await impl.salir(); estado.rol = null; }
 export const clientes = {
   listar: () => impl.listar('clientes'),
   obtener: id => impl.obtener('clientes', id),
-  guardar: c => impl.guardar('clientes', c),
+  guardar: c => impl.guardar('clientes', c),   // solo al crear: escribe la ficha entera
+  /* Solo los campos que cambian (vale 'alta.peso'): la ficha entera pisaría lo que
+     el cliente haya escrito mientras el entrenador la tenía abierta. */
+  actualizar: (id, campos) => impl.actualizar(id, campos),
   borrar: id => impl.borrar('clientes', id),
 };
 
@@ -97,6 +128,16 @@ export const sesiones = {
   listar: clienteId => impl.listarSesiones(clienteId).then(ss => ss.sort((a, b) => (b.ts || 0) - (a.ts || 0))),
   guardar: (clienteId, s) => impl.guardarSesion(clienteId, s),
   borrar: (clienteId, id) => impl.borrarSesion(clienteId, id),
+  /* Va aparte de guardar(), que nunca toca el comentario: así ni el entrenador
+     pisa las series de un entreno en curso ni el cliente pisa el comentario. */
+  comentar: (clienteId, id, texto) => impl.comentar(clienteId, id, texto),
+};
+
+/* Notas del entrenador, fuera de la ficha porque el cliente puede leer la ficha.
+   guardar() espera al servidor y falla si las reglas publicadas no las admiten. */
+export const notas = {
+  obtener: clienteId => impl.leerNotas(clienteId),
+  guardar: (clienteId, texto) => impl.guardarNotas(clienteId, texto),
 };
 
 /* Solo lo que el cliente puede tocar de su ficha. */
@@ -109,6 +150,7 @@ function crearLocal() {
   const cargar = () => {
     try { db = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { db = null; }
     db = db || { clientes: {}, plantillas: {}, sesiones: {} };
+    db.notas ||= {};
   };
   const persistir = () => {
     try { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -129,11 +171,15 @@ function crearLocal() {
     async guardar(col, o) { cargar(); db[col][o.id] = copia({ ...o, entrenadorUid: 'local' }); persistir(); return o; },
     async borrar(col, id) {
       cargar(); delete db[col][id];
-      if (col === 'clientes') delete db.sesiones[id];
+      if (col === 'clientes') { delete db.sesiones[id]; delete db.notas[id]; }
       persistir();
     },
+    async actualizar(id, campos) { cargar(); if (db.clientes[id]) { aplicarCampos(db.clientes[id], copia(campos)); persistir(); } },
+    async comentar(cid, id, texto) { cargar(); const s = db.sesiones[cid]?.[id]; if (s) { s.comentario = texto; persistir(); } },
+    async leerNotas(cid) { cargar(); return db.notas[cid] ?? null; },
+    async guardarNotas(cid, texto) { cargar(); db.notas[cid] = texto; persistir(); },
     async listarSesiones(cid) { cargar(); return Object.values(db.sesiones[cid] || {}).map(copia); },
-    async guardarSesion(cid, s) { cargar(); (db.sesiones[cid] ||= {})[s.id] = copia(s); persistir(); return s; },
+    async guardarSesion(cid, s) { cargar(); const ss = (db.sesiones[cid] ||= {}), { comentario, ...resto } = s; ss[s.id] = { ...ss[s.id], ...copia(resto) }; persistir(); return s; },
     async borrarSesion(cid, id) { cargar(); if (db.sesiones[cid]) delete db.sesiones[cid][id]; persistir(); },
     async guardarAlta(cid, alta) { cargar(); if (db.clientes[cid]) { db.clientes[cid].alta = copia(alta); persistir(); } },
   };
@@ -244,9 +290,23 @@ async function crearFirebase() {
       const datos = limpio({ ...o, entrenadorUid: o.entrenadorUid || uidActual() });
       enMemoria('col:' + col, o.id, datos);
       enMemoria(`doc:${col}/${o.id}`, o.id, datos);
-      F.setDoc(F.doc(fs, col, o.id), datos).catch(e => console.error(e));
+      const escrita = seguir(`${col}/${o.id}`, F.setDoc(F.doc(fs, col, o.id), datos)).catch(() => {});
+      // Cliente recién creado: las reglas de sus sesiones consultan la ficha, así que
+      // pedirlas antes de que llegue al servidor da error. Sin red no se espera.
+      if (col === 'clientes' && navigator.onLine) await Promise.race([escrita, new Promise(ok => setTimeout(ok, 5000))]);
       return datos;
     },
+    async actualizar(id, campos) {
+      const datos = limpio(campos);
+      [vivos.get(uidActual() + '|col:clientes'), vivos.get(uidActual() + `|doc:clientes/${id}`)]
+        .forEach(v => { const c = v?.docs.get(id); if (c) aplicarCampos(c, copia(datos)); });
+      seguir(`clientes/${id}:${Object.keys(datos).sort()}`, F.updateDoc(F.doc(fs, 'clientes', id), datos)).catch(() => {});
+    },
+    async leerNotas(cid) {
+      const d = await F.getDoc(F.doc(fs, 'clientes', cid, 'privado', 'notas'));
+      return d.exists() ? d.data().texto : null;
+    },
+    guardarNotas: (cid, texto) => F.setDoc(F.doc(fs, 'clientes', cid, 'privado', 'notas'), { texto }),
     async borrar(col, id) {
       enMemoria('col:' + col, id, null);
       enMemoria(`doc:${col}/${id}`, id, null);
@@ -257,6 +317,8 @@ async function crearFirebase() {
           F.getDocs(F.collection(fs, 'clientes', id, 'accesos')),
         ]);
         await Promise.all([...ss.docs, ...acc.docs].map(d => F.deleteDoc(d.ref)));
+        // Con unas reglas antiguas publicadas esto se rechaza, y no debe impedir borrar la ficha.
+        await F.deleteDoc(F.doc(fs, 'clientes', id, 'privado', 'notas')).catch(e => console.error(e));
       }
       await F.deleteDoc(F.doc(fs, col, id));
     },
@@ -267,20 +329,27 @@ async function crearFirebase() {
     // Sin await al escribir: sin cobertura, setDoc no resuelve hasta que el
     // servidor confirma, pero la escritura ya está en la caché local.
     async guardarSesion(cid, s) {
-      const datos = limpio(s);
-      enMemoria('ses:' + cid, s.id, datos);
-      F.setDoc(F.doc(fs, 'clientes', cid, 'sesiones', s.id), datos).catch(e => console.error(e));
+      const { comentario, ...datos } = limpio(s);
+      const previa = vivos.get(uidActual() + '|ses:' + cid)?.docs.get(s.id);
+      enMemoria('ses:' + cid, s.id, { ...previa, ...datos });
+      // merge: el comentario que haya en el servidor se queda como está.
+      seguir(`sesiones/${s.id}`, F.setDoc(F.doc(fs, 'clientes', cid, 'sesiones', s.id), datos, { merge: true })).catch(() => {});
       return s;
+    },
+    async comentar(cid, id, texto) {
+      const s = vivos.get(uidActual() + '|ses:' + cid)?.docs.get(id);
+      if (s) s.comentario = texto;
+      seguir(`sesiones/${id}:comentario`, F.updateDoc(F.doc(fs, 'clientes', cid, 'sesiones', id), { comentario: texto })).catch(() => {});
     },
     async borrarSesion(cid, id) {
       enMemoria('ses:' + cid, id, null);
-      F.deleteDoc(F.doc(fs, 'clientes', cid, 'sesiones', id)).catch(e => console.error(e));
+      seguir(`sesiones/${id}`, F.deleteDoc(F.doc(fs, 'clientes', cid, 'sesiones', id))).catch(() => {});
     },
     async guardarAlta(cid, alta) {
       const datos = limpio(alta);
       [vivos.get(uidActual() + '|col:clientes'), vivos.get(uidActual() + `|doc:clientes/${cid}`)]
         .forEach(v => { const c = v?.docs.get(cid); if (c) c.alta = copia(datos); });
-      F.updateDoc(F.doc(fs, 'clientes', cid), { alta: datos }).catch(e => console.error(e));
+      seguir(`clientes/${cid}:alta`, F.updateDoc(F.doc(fs, 'clientes', cid), { alta: datos })).catch(() => {});
     },
   };
 }

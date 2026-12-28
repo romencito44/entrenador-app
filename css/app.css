@@ -61,7 +61,7 @@ h3 { font-size: 1.05rem; }
 .punto { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); flex: none; }
 .chip-modo { font-size: .72rem; padding: 3px 8px; border-radius: 99px; background: var(--gold-soft); color: var(--gold); white-space: nowrap; }
 .chip-modo.sync { background: var(--ok-soft); color: var(--ok); }
-.chip-modo.offline { background: var(--danger-soft); color: var(--danger); }
+.chip-modo.offline, .chip-modo.error { background: var(--danger-soft); color: var(--danger); }
 nav.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 10px 0 10px; }
 nav.tabs::-webkit-scrollbar { display: none; }
 nav.tabs a {

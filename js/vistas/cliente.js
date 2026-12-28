@@ -56,7 +56,8 @@ async function vHoy(app, _, vigente) {
         ${p.map(e => `<div class="fila" style="font-size:.9rem"><span class="grow">${esc(e.nombre)} ${badgeRol(e.rol)}</span><span class="faint num" style="font-size:.8rem">${textoPres(e)}</span></div>`).join('')}
       </div>
       ${enCurso ? '' : `<button class="btn full mt" id="btnEmpezar">Empezar entreno</button>`}
-      <button class="link mt" id="btnOtro">Hacer otro día</button>
+      <div class="fila mt"><button class="link" id="btnOtro">Hacer otro día</button><span class="grow"></span>
+        ${enCurso ? '' : '<button class="link dim" id="btnSaltar">Saltar esta sesión</button>'}</div>
     </div>`;
   }
   if (comentada) {
@@ -71,6 +72,15 @@ async function vHoy(app, _, vigente) {
 
   $('#cEnCurso', app)?.addEventListener('click', () => ir('entrenar'));
   $('#btnEmpezar', app)?.addEventListener('click', () => empezar(cliente, sig));
+  $('#btnSaltar', app)?.addEventListener('click', async () => {
+    if (!await confirmar(`¿Saltar «${sig.dia.nombre}» de ${etiquetaSemana(sig.meso, sig.semana)}? Pasas a la siguiente y tu entrenador verá que la has saltado.`, { ok: 'Saltar' })) return;
+    await datos.sesiones.guardar(cliente.id, {
+      id: `salto-${sig.meso.id}-${sig.semana}-${sig.dia.id}`, ts: Date.now(), fecha: hoy(), estado: 'saltada',
+      mesoId: sig.meso.id, semana: sig.semana, diaId: sig.dia.id, diaNombre: sig.dia.nombre,
+      titulo: `${sig.dia.nombre} · ${etiquetaSemana(sig.meso, sig.semana)}`, mesoNombre: sig.meso.nombre, ejercicios: [],
+    });
+    render();
+  });
   $('#btnOtro', app)?.addEventListener('click', () => elegirOtro(cliente, sesiones, !!enCurso));
 }
 
@@ -94,7 +104,11 @@ function elegirOtro(cliente, sesiones, hayEnCurso) {
   });
 }
 
+let empezando = false;
 async function empezar(cliente, h) {
+  if (empezando) return;   // doble toque: una sola sesión
+  empezando = true;
+  setTimeout(() => { empezando = false; }, 1000);
   const s = {
     id: uid(), ts: Date.now(), fecha: hoy(), inicio: Date.now(), estado: 'en-curso',
     mesoId: h.meso.id, semana: h.semana, diaId: h.dia.id, diaNombre: h.dia.nombre,
@@ -146,17 +160,24 @@ async function vEntrenar(app, _, vigente) {
   pantallaEncendida(true);
 
   // Sugerencias del día (no se guardan: se recalculan con el historial).
+  // Se rehacen al marcar series: el primer back off sale del top set que se acaba de hacer.
   const sug = [];
-  s.ejercicios.forEach((e, i) => {
+  const topHecho = e => {
+    const kgs = e.series.filter(x => x.ok && x.tipo !== 'C').map(x => num(x.kg)).filter(k => k != null);
+    return kgs.length ? { series: [{ kg: Math.max(...kgs) }] } : null;
+  };
+  const calcularSug = () => s.ejercicios.forEach((e, i) => {
     const p = { ...e.pres, ejercicio: e.ejercicio, rol: e.rol, unidad: e.unidad };
     const ant = ultimoRegistro(hechas, e.ejercicio, e.rol);
     const dolor = !!ant?.sesion.feedback?.grupos?.[e.grupo]?.dolor;
-    const topHoy = e.rol === 'backoff' ? sug[s.ejercicios.findIndex(x => x.ejercicio === e.ejercicio && x.rol === 'top')] : null;
+    const iTop = e.rol === 'backoff' ? s.ejercicios.findIndex(x => x.ejercicio === e.ejercicio && x.rol === 'top') : -1;
+    const topHoy = iTop >= 0 ? topHecho(s.ejercicios[iTop]) || sug[iTop] : null;
     sug[i] = sugerir(p, hechas, { dolor, topHoy });
   });
   const marcas = s.ejercicios.map(e => mejorMarca(hechas, e.ejercicio));
 
   const pintar = () => {
+    calcularSug();
     const total = s.ejercicios.reduce((a, e) => a + e.series.length, 0);
     app.innerHTML = `
       <div class="fila mb"><div class="grow"><p class="sub">${esc(s.mesoNombre || '')}</p><h2>${esc(nombreSesion(s))}</h2>
@@ -245,7 +266,7 @@ function htmlEjercicio(e, i, sug, ant) {
     const kgCelda = e.unidad === 'reps' ? '<span class="faint">—</span>'
       : `<input data-p="${i}-${j}" data-k="kg" value="${esc(x.kg)}" placeholder="${esc(phKg)}" inputmode="${e.unidad === 'banda' ? 'text' : 'decimal'}" aria-label="Peso serie ${j + 1}">`;
     return `<tr class="${x.ok ? 'hecha' : ''}">
-      <td><button class="tipo-serie ${x.tipo || 'N'}" data-p="${i}-${j}" title="Tipo de serie">${x.tipo && x.tipo !== 'N' ? x.tipo : k + 1}</button></td>
+      <td><button class="tipo-serie ${esc(x.tipo || 'N')}" data-p="${i}-${j}" title="Tipo de serie">${x.tipo && x.tipo !== 'N' ? esc(x.tipo) : k + 1}</button></td>
       <td class="prev">${p ? esc(fmtSerie(p, e.unidad)) + (num(p.rir) != null ? `<br><span class="faint">RIR ${esc(p.rir)}</span>` : '') : '—'}</td>
       <td>${kgCelda}</td>
       <td><input data-p="${i}-${j}" data-k="reps" value="${esc(x.reps)}" placeholder="${esc(phReps)}" inputmode="numeric" aria-label="Reps serie ${j + 1}"></td>
@@ -315,7 +336,7 @@ async function vHistorial(app, _, vigente) {
   if (!hechas.length) { app.innerHTML = `<h2 class="mb">Historial</h2><div class="vacio">Aún no has terminado ninguna sesión.</div>`; return; }
   app.innerHTML = `<h2 class="mb">Historial</h2><div class="lista-ses">${hechas.map(s => `
     <a class="ses-fila" href="#/sesion/${esc(s.id)}" style="text-decoration:none;color:inherit">
-      <div class="grow"><b>${esc(nombreSesion(s))}</b><p class="sub">${esc(fechaSesion(s))}${s.duracionMin ? ` · ${s.duracionMin} min` : ''}</p></div>
+      <div class="grow"><b>${esc(nombreSesion(s))}</b><p class="sub">${esc(fechaSesion(s))}${s.duracionMin ? ` · ${esc(s.duracionMin)} min` : ''}</p></div>
       ${s.comentario ? '<span class="badge acc">Comentario</span>' : ''}
       ${s.ejercicios.some(e => e.series.some(x => x.pr)) ? '<span class="badge gold">PR</span>' : ''}
     </a>`).join('')}</div>`;
@@ -327,7 +348,7 @@ async function vSesion(app, [id], vigente) {
   const s = sesiones.find(x => x.id === id);
   if (!s) { app.innerHTML = `<div class="vacio">No se encuentra esa sesión.</div>`; return; }
   app.innerHTML = `<a href="#/historial" class="link volver">← Historial</a>
-    <h2 class="mt">${esc(nombreSesion(s))}</h2><p class="sub mb">${esc(fechaSesion(s))}${s.duracionMin ? ` · ${s.duracionMin} min` : ''}</p>
+    <h2 class="mt">${esc(nombreSesion(s))}</h2><p class="sub mb">${esc(fechaSesion(s))}${s.duracionMin ? ` · ${esc(s.duracionMin)} min` : ''}</p>
     ${s.comentario ? `<div class="card" style="border-color:var(--accent)"><p class="sub">Tu entrenador</p><p style="margin:6px 0 0">${esc(s.comentario)}</p></div>` : ''}
     ${htmlDetalleSesion(s)}`;
 }
@@ -367,7 +388,9 @@ export function menuCliente() {
   $('#mExp').onclick = async () => {
     const id = datos.estado.clienteId;
     const [c, ss] = await Promise.all([datos.clientes.obtener(id), datos.sesiones.listar(id)]);
-    descargarJSON({ cliente: c, sesiones: ss }, `entrenos-${hoy()}.json`);
+    // Fichas antiguas: las notas del entrenador aún pueden ir dentro. Ni eso ni el código de acceso son para el cliente.
+    const { notas, codigo, entrenadorUid, ...ficha } = c;
+    descargarJSON({ cliente: ficha, sesiones: ss }, `entrenos-${hoy()}.json`);
     cerrarModal();
   };
   $('#mSalir')?.addEventListener('click', () => {

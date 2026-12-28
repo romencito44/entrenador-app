@@ -16,7 +16,7 @@ export function textoPres(p) {
   const reps = p.reps ? (p.reps[0] === p.reps[1] ? p.reps[0] : `${p.reps[0]}-${p.reps[1]}`) : '';
   const partes = [`${p.series} × ${reps}`, `RIR ${p.rirs?.length ? p.rirs.join('-') : p.rir}`];
   if (p.descanso) partes.push(fmtDescanso(p.descanso));
-  return partes.join(' · ');
+  return esc(partes.join(' · '));
 }
 
 export function badgeRol(rol) {
@@ -53,14 +53,14 @@ export function htmlDetalleSesion(s) {
         <div class="card-h"><div class="grow"><h3>${esc(e.nombre)}</h3></div>${badgeRol(e.rol)}</div>
         <div class="mt" style="display:grid;gap:4px">
           ${(e.series || []).filter(x => x.kg !== '' || x.reps !== '').map((x, i) =>
-            `<div class="fila" style="font-size:.9rem"><span class="faint num" style="width:22px">${x.tipo && x.tipo !== 'N' ? x.tipo : i + 1}</span>
+            `<div class="fila" style="font-size:.9rem"><span class="faint num" style="width:22px">${x.tipo && x.tipo !== 'N' ? esc(x.tipo) : i + 1}</span>
              <span class="num">${esc(fmtSerie(x, e.unidad))}</span>${num(x.rir) != null ? `<span class="sub">RIR ${esc(x.rir)}</span>` : ''}${x.pr ? '<span class="badge gold">PR</span>' : ''}</div>`).join('') || '<span class="faint">Sin series anotadas</span>'}
         </div>
         ${e.nota ? `<p class="sub mt">${esc(e.nota)}</p>` : ''}
       </div>`).join('')}
     ${grupos.length || fb.notas || fb.sensacion ? `<div class="card">
       <h3 class="mb">Cómo fue</h3>
-      ${fb.sensacion ? `<p class="sub">Sensación general: <b>${['', 'Floja', 'Normal', 'Muy buena'][fb.sensacion]}</b></p>` : ''}
+      ${fb.sensacion ? `<p class="sub">Sensación general: <b>${['', 'Floja', 'Normal', 'Muy buena'][fb.sensacion] || '—'}</b></p>` : ''}
       ${grupos.map(([g, v]) => `<div class="fila mt" style="font-size:.88rem">
           <b style="min-width:90px">${esc(GRUPOS[g] || g)}</b>
           <span class="badge">Congestión ${['', 'baja', 'media', 'alta'][v.congestion] || '—'}</span>

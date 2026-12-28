@@ -63,7 +63,10 @@ export function sugerir(p, historial, opciones = {}) {
   const n = p.series || 1;
   const inc = p.incremento || 2.5;
   const prev = registroBase(historial, p);
-  const prevSeries = prev ? seriesTrabajo(prev.ej) : [];
+  const todas = prev ? seriesTrabajo(prev.ej) : [];
+  // Una serie con peso y sin reps no es "0 reps": no cuenta, salvo que no haya otra cosa.
+  const conReps = todas.filter(s => num(s.reps) != null);
+  const prevSeries = conReps.length ? conReps : todas;
 
   if (!prev) {
     if (p.rol === 'backoff' && opciones.topHoy && opciones.topHoy.series[0]?.kg != null) {
@@ -77,7 +80,7 @@ export function sugerir(p, historial, opciones = {}) {
 
   const hechas = prevSeries.map(s => num(s.reps) ?? 0);
   const rirs = prevSeries.map(s => num(s.rir));
-  const conRir = rirs.some(r => r != null) && p.rir != null;
+  const conRir = conReps.length > 0 && rirs.some(r => r != null) && p.rir != null;
   const reps = hechas.map((r, i) => conRir && rirs[i] != null ? r + rirs[i] - p.rir : r);
   // Reps a buscar con el mismo peso. Si hoy se pide menos reserva que la que dejó, ese margen ya es la rep de más.
   const objetivo = i => {
@@ -99,6 +102,11 @@ export function sugerir(p, historial, opciones = {}) {
     }
     return { series: Array.from({ length: n }, (_, i) => ({ kg: num(filas(i).kg), reps: min })),
       texto: `Descarga: mismo peso que la última vez, ${min} reps dejando ${p.rir} en reserva.`, tipo: 'descarga' };
+  }
+
+  if (!conReps.length && kgRef != null) {
+    return { series: Array.from({ length: n }, (_, i) => ({ kg: num(filas(i).kg), reps: min })),
+      texto: 'La última vez no apuntaste las reps: repite el peso y anótalas.', tipo: 'mantener' };
   }
 
   if (p.unidad === 'banda') {

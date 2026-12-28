@@ -132,8 +132,14 @@ function pintarChip() {
   c.className = 'chip-modo';
   if (datos.estado.modo === 'local') { c.textContent = 'Modo local'; c.title = 'Sin Firebase: los datos solo están en este navegador'; }
   else if (!navigator.onLine) { c.textContent = 'Sin conexión'; c.classList.add('offline'); c.title = 'Se guarda en el móvil y se sincroniza al volver la red'; }
+  else if (datos.escrituras.fallos.size) { c.textContent = 'Sin guardar'; c.classList.add('error'); c.title = 'El servidor ha rechazado algún cambio'; }
+  else if (datos.escrituras.pendientes) { c.textContent = 'Guardando…'; c.title = ''; }
   else { c.textContent = 'Sincronizado'; c.classList.add('sync'); c.title = ''; }
 }
+datos.alEscribir(error => {
+  pintarChip();
+  if (error) toast(error.code === 'permission-denied' ? 'No se ha guardado: el servidor no lo permite. Avisa a tu entrenador.' : 'No se ha podido guardar el último cambio.');
+});
 addEventListener('online', pintarChip);
 addEventListener('offline', pintarChip);
 
@@ -149,42 +155,45 @@ $('#ov').addEventListener('click', e => { if (e.target.id === 'ov') cerrarModal(
 addEventListener('keydown', e => { if (e.key === 'Escape') cerrarModal(); });
 
 /* ---------- temporizador de descanso ---------- */
-let restante = 0, intervalo = null;
+/* Va por hora de fin y no restando segundos: con la pantalla bloqueada o en otra
+   app el iPhone congela los intervalos, y al volver la cuenta tiene que ser la real. */
+let fin = 0, intervalo = null, ocultar = null, audio = null;
 export function arrancarDescanso(seg) {
   if (!seg) return;
-  restante = seg;
+  // El audio solo se puede activar dentro de un toque, y este es el de marcar la serie.
+  try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {}
+  fin = Date.now() + seg * 1000;
+  clearTimeout(ocultar);
   $('#timer').classList.add('on');
   $('#timer').classList.remove('fin');
-  pintarTimer();
   clearInterval(intervalo);
-  intervalo = setInterval(() => {
-    restante--;
-    pintarTimer();
-    if (restante <= 0) { clearInterval(intervalo); avisarFin(); }
-  }, 1000);
+  intervalo = setInterval(tictac, 500);
+  tictac();
 }
-function pintarTimer() {
-  const s = Math.max(0, restante);
+function tictac() {
+  const s = Math.max(0, Math.ceil((fin - Date.now()) / 1000));
   $('#timerVal').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (!s) { clearInterval(intervalo); intervalo = null; avisarFin(); }
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && intervalo) tictac(); });
 function avisarFin() {
   $('#timer').classList.add('fin');
   try { navigator.vibrate?.([200, 100, 200]); } catch {}
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
-    g.gain.setValueAtTime(.2, ctx.currentTime); g.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + .6);
-    o.start(); o.stop(ctx.currentTime + .6);
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
+    g.gain.setValueAtTime(.2, t); g.gain.exponentialRampToValueAtTime(.001, t + .6);
+    o.start(); o.stop(t + .6);
   } catch {}
-  setTimeout(() => $('#timer').classList.remove('on'), 4000);
+  ocultar = setTimeout(() => $('#timer').classList.remove('on'), 4000);
 }
-export function pararDescanso() { clearInterval(intervalo); $('#timer').classList.remove('on'); }
+export function pararDescanso() { clearInterval(intervalo); intervalo = null; clearTimeout(ocultar); $('#timer').classList.remove('on'); }
 $$('#timer [data-t]').forEach(b => b.onclick = () => {
   const d = +b.dataset.t;
   if (!d) return pararDescanso();
-  restante = Math.max(0, restante + d);
-  pintarTimer();
+  if (!intervalo) return arrancarDescanso(Math.max(0, d));
+  fin += d * 1000;
+  tictac();
 });
 
 /* ---------- arranque ---------- */
