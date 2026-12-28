@@ -35,12 +35,12 @@ export function programaTorsoPierna3() {
     mesociclos: [{
       id: uid(),
       nombre: 'Mesociclo 1 · Base',
-      foco: 'Semana 1 de tanteo: busca pesos que dejen las reps en reserva que marca. Press banca, sentadilla hack y remo T van con un top set y dos back off. Cada semana te acercas más al fallo: fíjate en el RIR que marca, porque baja. Desde el microciclo 3, una serie más en press inclinado, prensa y femoral.',
+      foco: 'Semana 1 de tanteo: busca pesos que dejen las reps en reserva que marca. Press inclinado, sentadilla hack y remo T van con un top set y dos back off. Cada semana te acercas más al fallo: fíjate en el RIR que marca, porque baja. Desde el microciclo 3, una serie más en press banca plano, prensa y femoral.',
       semanas: 5,
       descarga: true,
       dias: [
         { id: uid(), nombre: 'Día 1 · Torso A', enfoque: 'Pecho · espalda · hombro · brazo', ejercicios: [
-          ...topBackoff('press-banca-multipower', [5, 6], [6, 9], [2, 2, 1, 1, 1], 180, 'Haz 3 series de aproximación antes del top set. Coloca los topes de seguridad y apunta siempre el peso igual: con barra o solo los discos.'),
+          ...topBackoff('press-inclinado-multipower', [5, 6], [6, 9], [2, 2, 1, 1, 1], 180, 'Haz 3 series de aproximación antes del top set. Coloca los topes de seguridad y apunta siempre el peso igual: con barra o solo los discos.'),
           ej('jalon-neutro', 3, [8, 10], BASICO, 120),
           ej('press-militar-mancuernas', 3, [8, 10], BASICO, 120),
           ej('remo-gironda', 3, [10, 12], BASICO, 90),
@@ -59,7 +59,7 @@ export function programaTorsoPierna3() {
         ] },
         { id: uid(), nombre: 'Día 3 · Torso B', enfoque: 'Espalda · pecho · hombro · brazo', ejercicios: [
           ...topBackoff('remo-t', [6, 8], [8, 10], [2, 2, 1, 1, 1], 150, 'Haz 2 series de aproximación. Si necesitas balancear el tronco, el peso va largo.'),
-          ej('press-inclinado-multipower', 3, [8, 10], BASICO, 120, RAMPA),
+          ej('press-banca-multipower', 3, [8, 10], BASICO, 120, RAMPA),
           ej('jalon-pecho-polea', 3, [10, 12], BASICO, 90),
           ej('aperturas-polea', 3, [12, 15], AISLADO, 60),
           ej('elevaciones-laterales', 3, [12, 15], AISLADO, 60),

@@ -176,8 +176,8 @@ test('torso/pierna 3 días: 2 torsos y 1 pierna, sin ejercicios repetidos', asyn
   const ids = m.dias.flatMap(d => [...new Set(d.ejercicios.map(e => e.ejercicio))]);
   assert.equal(new Set(ids).size, ids.length);
   const series = rol => m.dias.map(d => d.ejercicios.filter(e => e.rol === rol).map(e => [e.ejercicio, e.series]));
-  assert.deepEqual(series('top'), [[['press-banca-multipower', 1]], [['sentadilla-hack', 1]], [['remo-t', 1]]]);
-  assert.deepEqual(series('backoff'), [[['press-banca-multipower', 2]], [['sentadilla-hack', 2]], [['remo-t', 2]]]);
+  assert.deepEqual(series('top'), [[['press-inclinado-multipower', 1]], [['sentadilla-hack', 1]], [['remo-t', 1]]]);
+  assert.deepEqual(series('backoff'), [[['press-inclinado-multipower', 2]], [['sentadilla-hack', 2]], [['remo-t', 2]]]);
 });
 
 test('RIR por semana: baja según la lista, repite el último y la descarga manda', () => {
