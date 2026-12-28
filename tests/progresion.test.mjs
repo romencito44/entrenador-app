@@ -187,3 +187,55 @@ test('RIR por semana: baja según la lista, repite el último y la descarga mand
   assert.deepEqual(leerRir('2'), { rir: 2 });
   assert.deepEqual(leerRir(''), { rir: 0 });
 });
+
+/* ---------- progresión con el RIR real ---------- */
+const conRir = (ejercicio, rol, series, pres) => ({ ts: 1, estado: 'hecha',
+  ejercicios: [{ ejercicio, rol, unidad: 'kg', pres, series: series.map(([kg, reps, rir]) => ({ kg, reps, rir, tipo: 'N' })) }] });
+const banca = { ejercicio: 'press-banca', rol: 'top', unidad: 'kg', series: 1, reps: [5, 6], rir: 2, incremento: 2.5 };
+const remo = { ejercicio: 'remo-t', rol: 'normal', unidad: 'kg', series: 3, reps: [8, 10], rir: 2, incremento: 2.5 };
+const top1 = (reps, rir, p = banca) => sugerir(p, [conRir('press-banca', 'top', [['80', reps, rir]])]);
+
+test('RIR: mismas reps, tres decisiones según la reserva', () => {
+  assert.deepEqual([top1('5', '3').tipo, top1('5', '3').series[0]], ['subir', { kg: 82.5, reps: 5 }]);
+  assert.deepEqual([top1('5', '2').tipo, top1('5', '2').series[0]], ['reps', { kg: 80, reps: 6 }]);
+  assert.deepEqual([top1('5', '1').tipo, top1('5', '1').series[0]], ['mantener', { kg: 80, reps: 5 }]);
+  const b = top1('5', '0');
+  assert.equal(b.tipo, 'bajar');
+  assert.ok(b.series[0].kg < 80 && b.series[0].kg >= 68);
+});
+
+test('RIR: llegar al tope pero al fallo no sube', () => {
+  assert.notEqual(top1('6', '0').tipo, 'subir');
+  const s = sugerir(remo, [conRir('remo-t', 'normal', [['50', '10', '0'], ['50', '10', '0'], ['50', '10', '0']])]);
+  assert.equal(s.tipo, 'mantener');
+  assert.ok(s.series.every(x => x.kg === 50));
+});
+
+test('RIR: si hoy se pide menos reserva, ese margen es la rep de más', () => {
+  const s = sugerir(remo, [conRir('remo-t', 'normal', [['50', '8', '3'], ['50', '8', '3'], ['50', '8', '3']])]);
+  assert.deepEqual(s.series, Array(3).fill({ kg: 50, reps: 9 }));
+});
+
+test('RIR: accesorio sube solo si todas las series equivalen al tope', () => {
+  const f = u => sugerir(remo, [conRir('remo-t', 'normal', [['50', '10', '3'], ['50', '10', '2'], ['50', ...u]])]);
+  assert.equal(f(['10', '2']).tipo, 'subir');
+  assert.equal(f(['9', '2']).tipo, 'reps');
+});
+
+test('RIR 0 anotado cuenta como dato, y vacío no', () => {
+  assert.equal(top1('5', 0).tipo, 'bajar');
+  assert.equal(top1('6', '').tipo, 'subir');   // regla de siempre, por reps
+});
+
+test('RIR: descarga más ligera tras ir al fallo y vuelta al peso normal', () => {
+  const s5 = { ...conRir('press-banca', 'top', [['80', '5', '0']], { rir: 0 }), ts: 1 };
+  const d = sugerir({ ...banca, rir: 4, descarga: true }, [s5]);
+  assert.equal(d.tipo, 'descarga');
+  assert.equal(d.series[0].kg, 70);
+  const des = { ...conRir('press-banca', 'top', [['70', '5', '4']], { rir: 4, descarga: true }), ts: 2 };
+  assert.equal(sugerir({ ...banca, rir: 0 }, [des, s5]).series[0].kg, 80);
+});
+
+test('RIR: con dolor articular no sube', () => {
+  assert.equal(sugerir(banca, [conRir('press-banca', 'top', [['80', '6', '4']])], { dolor: true }).tipo, 'mantener');
+});

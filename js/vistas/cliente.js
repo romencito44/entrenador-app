@@ -104,7 +104,7 @@ async function empezar(cliente, h) {
       return {
         pid: e.id, ejercicio: e.ejercicio, rol: e.rol || 'normal', nombre: e.nombre, grupo: e.grupo, unidad: e.unidad || 'kg',
         pres: { series: p.series, reps: p.reps, rir: p.rir, descanso: p.descanso, incremento: p.incremento, descarga: p.descarga, notas: e.notas || '' },
-        series: Array.from({ length: p.series }, () => ({ tipo: 'N', kg: '', reps: '', ok: false })),
+        series: Array.from({ length: p.series }, () => ({ tipo: 'N', kg: '', reps: '', rir: '', ok: false })),
         nota: '',
       };
     }),
@@ -160,7 +160,8 @@ async function vEntrenar(app, _, vigente) {
     const total = s.ejercicios.reduce((a, e) => a + e.series.length, 0);
     app.innerHTML = `
       <div class="fila mb"><div class="grow"><p class="sub">${esc(s.mesoNombre || '')}</p><h2>${esc(nombreSesion(s))}</h2>
-        <p class="sub">${contarHechas(s)}/${total} series</p></div></div>
+        <p class="sub">${contarHechas(s)}/${total} series</p>
+        <p class="sub">RIR: las reps que te habrían quedado antes de fallar. Si lo dejas vacío, cuenta el que toca.</p></div></div>
       ${s.ejercicios.map((e, i) => htmlEjercicio(e, i, sug[i], ultimoRegistro(hechas, e.ejercicio, e.rol))).join('')}
       <button class="btn full mt" id="btnTerminar">Terminar entreno</button>
       <button class="btn ghost full mt" id="btnDescartar">Descartar sesión</button>`;
@@ -177,6 +178,8 @@ async function vEntrenar(app, _, vigente) {
       const [i, j] = b.dataset.p.split('-').map(Number);
       const serie = s.ejercicios[i].series[j];
       serie.tipo = SIG_TIPO[serie.tipo || 'N'];
+      if (serie.tipo === 'F') serie.rir = '0';
+      else if (serie.tipo === 'D' || serie.tipo === 'C') serie.rir = '';
       toast(NOMBRE_TIPO[serie.tipo]);
       guardarPronto(s); pintar();
     });
@@ -188,6 +191,7 @@ async function vEntrenar(app, _, vigente) {
         const fila = b.closest('tr');
         if (!serie.kg && e.unidad !== 'reps') serie.kg = $('input[data-k=kg]', fila)?.placeholder || '';
         if (!serie.reps) serie.reps = $('input[data-k=reps]', fila)?.placeholder || '';
+        if (!serie.rir) serie.rir = $('input[data-k=rir]', fila)?.placeholder || '';
         if (!serie.reps && !serie.kg) return toast('Apunta peso y reps');
         serie.ok = true;
         const valor = e.unidad === 'kg' ? e1rm(num(serie.kg), num(serie.reps)) : 0;
@@ -242,9 +246,10 @@ function htmlEjercicio(e, i, sug, ant) {
       : `<input data-p="${i}-${j}" data-k="kg" value="${esc(x.kg)}" placeholder="${esc(phKg)}" inputmode="${e.unidad === 'banda' ? 'text' : 'decimal'}" aria-label="Peso serie ${j + 1}">`;
     return `<tr class="${x.ok ? 'hecha' : ''}">
       <td><button class="tipo-serie ${x.tipo || 'N'}" data-p="${i}-${j}" title="Tipo de serie">${x.tipo && x.tipo !== 'N' ? x.tipo : k + 1}</button></td>
-      <td class="prev">${p ? esc(fmtSerie(p, e.unidad)) : '—'}</td>
+      <td class="prev">${p ? esc(fmtSerie(p, e.unidad)) + (num(p.rir) != null ? `<br><span class="faint">RIR ${esc(p.rir)}</span>` : '') : '—'}</td>
       <td>${kgCelda}</td>
       <td><input data-p="${i}-${j}" data-k="reps" value="${esc(x.reps)}" placeholder="${esc(phReps)}" inputmode="numeric" aria-label="Reps serie ${j + 1}"></td>
+      <td>${x.tipo === 'C' ? '<span class="faint">—</span>' : `<input data-p="${i}-${j}" data-k="rir" value="${esc(x.rir)}" placeholder="${esc(e.pres.rir)}" inputmode="numeric" maxlength="2" aria-label="RIR serie ${j + 1}">`}</td>
       <td><button class="check" data-p="${i}-${j}" aria-label="Serie hecha">✓</button>${x.pr ? '<span class="pr">PR</span>' : ''}</td>
     </tr>`;
   }).join('');
@@ -254,7 +259,7 @@ function htmlEjercicio(e, i, sug, ant) {
       <div class="ej-pres">${textoPres(e.pres)}</div>
       ${e.pres.notas ? `<div class="ej-notas">${esc(e.pres.notas)}</div>` : ''}</div>${badgeRol(e.rol)}</div>
     ${sug ? `<div class="sug ${sug.tipo}"><span>${esc(sug.texto)}</span></div>` : ''}
-    <table class="series"><thead><tr><th>Serie</th><th>Anterior</th><th>${colKg}</th><th>Reps</th><th></th></tr></thead>
+    <table class="series"><thead><tr><th>Serie</th><th>Anterior</th><th>${colKg}</th><th>Reps</th><th>RIR</th><th></th></tr></thead>
       <tbody>${filas}</tbody></table>
     <div class="ej-pie">
       <span><button class="link" data-add="${i}">+ Serie</button> <button class="link dim" data-quitar="${i}">− Serie</button></span>

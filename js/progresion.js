@@ -28,7 +28,28 @@ const redondear = (x, inc) => {
   return Math.max(inc, Math.round(x / inc) * inc);
 };
 
+/* Peso con el que saldrían `reps` dejando `rir`, sabiendo que con `kg` se podían
+   hacer `capacidad` reps al fallo (Epley). Baja en saltos enteros y como mucho un 15 %. */
+function pesoPara(kg, capacidad, reps, rir, inc) {
+  const ideal = kg * (1 + capacidad / 30) / (1 + (reps + rir) / 30);
+  if (ideal >= kg) return kg;
+  const tope = Math.max(1, Math.floor(kg * 0.15 / inc));
+  return sumar(kg, -inc * Math.min(tope, Math.ceil((kg - ideal) / inc)));
+}
+
+/* Registro del que se parte. La descarga hecha con RIR va más ligera a propósito:
+   al volver se parte de la última semana normal, no de ella. */
+function registroBase(historial, p) {
+  const prev = ultimoRegistro(historial, p.ejercicio, p.rol);
+  if (!prev?.ej.pres?.descarga) return prev;
+  const normal = ultimoRegistro(historial.map(s => ({ ...s, ejercicios: (s.ejercicios || []).filter(e => !e.pres?.descarga) })), p.ejercicio, p.rol);
+  return normal && seriesTrabajo(normal.ej).some(s => num(s.rir) != null) ? normal : prev;
+}
+
 /* Sugerencia para hoy.
+   Con el RIR real anotado, las reps de la última vez se pasan a "reps equivalentes"
+   al RIR que toca hoy: 8 reps dejando 3, si hoy se piden 2, equivalen a 9. Sobre
+   ellas se decide subir, mantener o bajar. Una serie sin RIR cuenta por sus reps.
    p: prescripción efectiva de la semana (programa.prescripcionSemana).
    historial: sesiones hechas del cliente, la más reciente primero.
    opciones.topHoy: sugerencia del top set del mismo ejercicio hoy (para el
@@ -41,7 +62,7 @@ export function sugerir(p, historial, opciones = {}) {
   const [min, max] = p.reps || [8, 12];
   const n = p.series || 1;
   const inc = p.incremento || 2.5;
-  const prev = ultimoRegistro(historial, p.ejercicio, p.rol);
+  const prev = registroBase(historial, p);
   const prevSeries = prev ? seriesTrabajo(prev.ej) : [];
 
   if (!prev) {
@@ -54,12 +75,28 @@ export function sugerir(p, historial, opciones = {}) {
       texto: 'Sin registro previo: primera sesión de tanteo, busca un peso que te deje en el RIR que marca.', tipo: 'tantear' };
   }
 
-  const reps = prevSeries.map(s => num(s.reps) ?? 0);
+  const hechas = prevSeries.map(s => num(s.reps) ?? 0);
+  const rirs = prevSeries.map(s => num(s.rir));
+  const conRir = rirs.some(r => r != null) && p.rir != null;
+  const reps = hechas.map((r, i) => conRir && rirs[i] != null ? r + rirs[i] - p.rir : r);
+  // Reps a buscar con el mismo peso. Si hoy se pide menos reserva que la que dejó, ese margen ya es la rep de más.
+  const objetivo = i => {
+    const k = Math.min(i, reps.length - 1);
+    return Math.min(max, Math.max(min, reps[k] > hechas[k] ? reps[k] : reps[k] + 1));
+  };
+  // "Hiciste 8 a RIR 3" en los textos, para que se entienda de dónde sale la decisión.
+  const loHecho = i => `Hiciste ${hechas[i]} reps${rirs[i] != null ? ` a RIR ${rirs[i]}` : ''}`;
   const kgs = prevSeries.map(s => num(s.kg));
   const kgRef = kgs.find(k => k != null) ?? null;
   const filas = i => prevSeries[Math.min(i, prevSeries.length - 1)];
 
   if (p.descarga) {
+    if (conRir && kgRef != null && p.unidad === 'kg') {
+      const kg = Math.min(...prevSeries.slice(0, n).map((s, i) =>
+        pesoPara(num(s.kg) ?? kgRef, hechas[i] + (rirs[i] ?? p.rir), min, p.rir, inc)));
+      return { series: Array.from({ length: n }, () => ({ kg, reps: min })),
+        texto: `Descarga: ${fmtNum(kg)} kg, ${min} reps dejando ${p.rir} en reserva.`, tipo: 'descarga' };
+    }
     return { series: Array.from({ length: n }, (_, i) => ({ kg: num(filas(i).kg), reps: min })),
       texto: `Descarga: mismo peso que la última vez, ${min} reps dejando ${p.rir} en reserva.`, tipo: 'descarga' };
   }
@@ -69,19 +106,42 @@ export function sugerir(p, historial, opciones = {}) {
       return { series: Array.from({ length: n }, () => ({ kg: null, reps: min })),
         texto: `Llegaste a ${max} reps: baja de banda hoy y vuelve a ${min}.`, tipo: 'banda' };
     }
-    return { series: Array.from({ length: n }, (_, i) => ({ kg: filas(i).kg || null, reps: Math.min(max, (num(filas(i).reps) ?? min) + 1) })),
+    return { series: Array.from({ length: n }, (_, i) => ({ kg: filas(i).kg || null, reps: conRir ? objetivo(i) : Math.min(max, (num(filas(i).reps) ?? min) + 1) })),
       texto: 'Misma banda, una rep más por serie.', tipo: 'reps' };
   }
 
   if (p.unidad === 'reps' || kgRef == null) {
     const todas = reps.every(r => r >= max);
-    return { series: Array.from({ length: n }, (_, i) => ({ kg: null, reps: Math.min(max, (num(filas(i).reps) ?? min) + (todas ? 0 : 1)) })),
+    return { series: Array.from({ length: n }, (_, i) => ({ kg: null, reps: conRir ? objetivo(i) : Math.min(max, (num(filas(i).reps) ?? min) + (todas ? 0 : 1)) })),
       texto: todas ? `Tope del rango (${max}): añade lastre o una pausa arriba.` : 'Una rep más por serie.', tipo: 'reps' };
   }
 
   if (opciones.dolor) {
     return { series: Array.from({ length: n }, (_, i) => ({ kg: num(filas(i).kg), reps: num(filas(i).reps) })),
       texto: 'La última vez marcaste molestia articular: repite peso y reps, sin forzar.', tipo: 'mantener' };
+  }
+
+  // Con RIR: la primera serie (la más fresca) ya no llega al rango con la reserva
+  // que toca. Se deja una rep de margen porque el RIR se calcula a ojo.
+  if (conRir) {
+    const k = kgs[0] ?? kgRef;
+    if (reps[0] < min - 1) {
+      const kg = Math.min(sumar(k, -inc), pesoPara(k, hechas[0] + (rirs[0] ?? p.rir), min, p.rir, inc));
+      return { series: Array.from({ length: n }, () => ({ kg, reps: min })),
+        texto: `${loHecho(0)} y hoy toca RIR ${p.rir}: baja a ${fmtNum(kg)} kg y haz ${min}.`, tipo: 'bajar' };
+    }
+    const sube = p.rol === 'top' ? reps[0] >= max : reps.every(r => r >= max);
+    if (sube) {
+      const doble = p.rol === 'top' ? reps[0] >= max + 1 : reps.every(r => r >= max + 2);
+      const kg = sumar(kgRef, inc * (doble ? 2 : 1));
+      return { series: Array.from({ length: n }, () => ({ kg, reps: min })),
+        texto: `${loHecho(0)}${n > 1 ? ' en la primera' : ''} y hoy toca RIR ${p.rir}: ${doble ? 'el peso iba corto, ' : ''}sube a ${fmtNum(kg)} kg y vuelve a ${min}.`, tipo: 'subir' };
+    }
+    const justo = reps[0] < hechas[0];
+    return { series: Array.from({ length: n }, (_, i) => ({ kg: num(filas(i).kg) ?? kgRef, reps: objetivo(i) })),
+      texto: justo ? `${loHecho(0)}, más cerca del fallo de lo que toca hoy (RIR ${p.rir}): mantén el peso.`
+        : `Mantén el peso y busca ${objetivo(0)} reps a RIR ${p.rir}.`,
+      tipo: justo ? 'mantener' : 'reps' };
   }
 
   if (p.rol === 'top') {

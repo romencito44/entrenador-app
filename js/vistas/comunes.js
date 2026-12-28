@@ -54,7 +54,7 @@ export function htmlDetalleSesion(s) {
         <div class="mt" style="display:grid;gap:4px">
           ${(e.series || []).filter(x => x.kg !== '' || x.reps !== '').map((x, i) =>
             `<div class="fila" style="font-size:.9rem"><span class="faint num" style="width:22px">${x.tipo && x.tipo !== 'N' ? x.tipo : i + 1}</span>
-             <span class="num">${esc(fmtSerie(x, e.unidad))}</span>${x.pr ? '<span class="badge gold">PR</span>' : ''}</div>`).join('') || '<span class="faint">Sin series anotadas</span>'}
+             <span class="num">${esc(fmtSerie(x, e.unidad))}</span>${num(x.rir) != null ? `<span class="sub">RIR ${esc(x.rir)}</span>` : ''}${x.pr ? '<span class="badge gold">PR</span>' : ''}</div>`).join('') || '<span class="faint">Sin series anotadas</span>'}
         </div>
         ${e.nota ? `<p class="sub mt">${esc(e.nota)}</p>` : ''}
       </div>`).join('')}

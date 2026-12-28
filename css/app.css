@@ -138,7 +138,7 @@ textarea { min-height: 80px; resize: vertical; }
 .ej-notas { font-size: .8rem; color: var(--text-faint); margin-top: 4px; font-style: italic; }
 .sug { margin: 10px 4px 8px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-strong); font-size: .82rem; display: flex; gap: 8px; }
 .sug.tantear { background: var(--surface-2); color: var(--text-dim); }
-.sug.mantener, .sug.descarga { background: var(--gold-soft); color: var(--gold); }
+.sug.mantener, .sug.bajar, .sug.descarga { background: var(--gold-soft); color: var(--gold); }
 .sug b { white-space: nowrap; }
 table.series { width: 100%; border-collapse: collapse; }
 table.series th { font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-faint); font-weight: 600; padding: 4px 3px; text-align: center; }

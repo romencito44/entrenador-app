@@ -39,7 +39,7 @@ Tests de la lógica de progresión y del importador: `node --test tests/progresi
 |---|---|
 | `js/datos.js` | Capa de datos: local (localStorage) o Firestore con caché offline |
 | `js/programa.js` | Mesociclos, semanas, descarga, siguiente sesión |
-| `js/progresion.js` | Carga sugerida, récords, ajuste de volumen |
+| `js/progresion.js` | Carga sugerida según reps y RIR real, récords, ajuste de volumen |
 | `js/biblioteca.js` | Ejercicios: la clave une el historial entre bloques |
 | `js/andrea.js` | Mesociclo 3 de Andrea e importador del plan antiguo |
 | `js/base.js` | Programas base asignables a cualquier cliente (torso/pierna 3 días) |
